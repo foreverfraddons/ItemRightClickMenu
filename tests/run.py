@@ -78,26 +78,30 @@ return function(S, solo)
   KNOWN[13262]=true; ok(has(500,1,"Disenchant") and not item("Pick"),"enchanter"); ok(not has(501,3,"Disenchant"),"tabard"); ok(not has(502,4,"Disenchant"),"not disenchantable")
   BAGS[0][3]={itemID=503,stackCount=1}; ok(not has(503,3,"Disenchant"),"white"); BAGS[7]={{itemID=500,stackCount=1}}; menu=nil; click(500,7,1); ok(menu and not item("Disenchant"),"bank bag")
   menu=nil; click(500); ok(menu and not item("Disenchant"),"chat link")
-  has(500,1,"Disenchant").func(); local B=CC_ItemSpellButton; ok(B:IsShown() and B.tmpl:find("Secure") and B.text.text_:find("Green Axe"),"button"); B.scripts.OnEnter(B)
-  local c1=secureClick(B); ok(c1 and c1[1]==13262 and c1[2]==axe,"casts on the item"); BAGS[0][1]=nil; fire("UNIT_SPELLCAST_SUCCEEDED","player","g",13262); flush(); ok(not B:IsShown() and not B.parent.x,"gone after")
+  -- one click on the line is the cast: no second button anywhere
+  local anim=S.UI.Animate; has(500,1,"Disenchant"); ok(S.UI.Animate==anim,"UI.Animate put back"); local B=CC_ItemSpellLine; local row=B.over
+  ok(B:IsShown() and B.strata=="TOOLTIP" and B.tmpl:find("Secure") and row and row.text.text_=="Disenchant" and B:GetFrameLevel()>row:GetFrameLevel() and B.parent==UIParent,"lies over the Disenchant line")
+  local MENU=row.parent; ok(MENU:IsShown() and S.UI.Animate and not CC_ItemSpellButton,"menu open, no pop-up")
+  local c1=secureClick(B); ok(c1 and c1[1]==13262 and c1[2]==axe,"the click casts on the item"); ok(not B:IsShown() and not MENU:IsShown() and not B.attrs.type and not B.attrs["target-slot"] and not B.over,"menu closed, button disarmed")
   -- swapped for an identical item, or sorted away: never cast
-  reset(); has(500,1,"Disenchant").func(); BAGS[0][1]={itemID=500,stackCount=1}; ok(not secureClick(B) and not B:IsShown(),"identical item swapped in: no cast")
-  reset(); local it=has(500,1,"Disenchant"); BAGS[0][1]=BAGS[0][3]; it.func(); ok(not B:IsShown(),"moved while the menu was open")
-  reset(); has(500,1,"Disenchant").func(); BAGS[0][1]=nil; fire("BAG_UPDATE_DELAYED"); flush(); ok(not B:IsShown(),"item gone: button gone")
+  reset(); has(500,1,"Disenchant"); BAGS[0][1]={itemID=500,stackCount=1}; ok(not secureClick(B) and not B:IsShown() and not MENU:IsShown(),"identical item swapped in: no cast")
+  reset(); has(500,1,"Disenchant"); BAGS[0][1]=nil; ok(not secureClick(B) and not B:IsShown(),"item gone: no cast")
+  -- closed, or another menu with the same lines: gone
+  reset(); has(500,1,"Disenchant"); S.UI:CloseMenu(); ok(not B:IsShown() and not secureClick(B),"closing the menu takes it away")
+  has(500,1,"Disenchant"); S.UI:Menu(nil,{{text="a"},{text="b"},{text="c"}}); ok(MENU:IsShown() and not B:IsShown() and not B.attrs.type,"another menu: gone")
+  has(500,1,"Disenchant"); has(503,3,"Copy"); ok(not B:IsShown(),"menu of another item: gone")
   -- review 2026-12-22: double-click, two buttons, swapped between click and menu
-  reset(); has(500,1,"Disenchant").func(); ok(not secureClick(B,true) and B:IsShown() and not B.attrs["target-slot"],"double-click doesn't cast"); ok(secureClick(B)[2]==axe,"a real click after that does")
-  BAGS[0][3]={itemID=100,stackCount=1,hasLoot=true}; has(100,3,"Open").func(); ok(not B:IsShown() and CC_OpenAllButton:IsShown() and not B.attrs.type and not secureClick(B),"Open ends Disenchant"); CC_OpenAllButton:Hide()
+  reset(); has(500,1,"Disenchant"); ok(secureClick(B,true)[2]==axe,"opened with the right button: a fast click casts")
+  S.ItemMenuCfg().button="left"; menu=nil; click(500,0,1,"LeftButton"); NOW=NOW-1; ok(not secureClick(B,true) and B:IsShown() and MENU:IsShown(),"opened with the left button: a double-click doesn't cast"); menu=nil; click(500,0,1,"LeftButton"); NOW=NOW-1; ok(not secureClick(B,true,0.6) and B:IsShown(),"nor one held down for long"); ok(secureClick(B)[2]==axe,"a click after that does"); S.ItemMenuCfg().button="either"; click(500,0,1,"RightButton"); NOW=NOW-1; ok(secureClick(B,true),"either button, opened with the right: a fast click casts"); S.ItemMenuCfg().button="right"
   reset(); menu=nil; BTN="RightButton"; NOW=NOW+1; HandleModifiedItemClick(LINK(500),{IsBagAndSlot=function() return true end,GetBagAndSlot=function() return 0,1 end}); BAGS[0][1]={itemID=600,stackCount=1}; flush(); ok(menu and not item("Disenchant"),"other item in the slot by the next frame")
   reset(); menu=nil; NOW=NOW+1; HandleModifiedItemClick(LINK(500),{IsBagAndSlot=function() return true end,GetBagAndSlot=function() return 0,1 end}); BAGS[0][1]={itemID=500,stackCount=1}; flush(); ok(menu and not item("Disenchant"),"twin in the slot by the next frame")
   BAGS[0][1]={itemID=600,stackCount=1}; menu=nil; S.ItemMenuShow(LINK(500),0,1); ok(not item("Disenchant"),"outside caller, wrong item")
   BAGS[0][1]={itemID=601,stackCount=1}; ok(not has(601,1,"Disenchant"),"legendary")
   reset(); fire("BAG_UPDATE_DELAYED"); flush(); S.ItemMenuCfg().mod="none"; ALT=false; menu=nil; BTN="RightButton"; NOW=NOW+1; C_Container.UseContainerItem(0,1); flush(); ok(menu and not item("Disenchant"),"no-key mode: no Disenchant"); S.ItemMenuCfg().mod="alt"; ALT=true
   -- a fight
-  reset(); has(500,1,"Disenchant").func(); fire("PLAYER_REGEN_DISABLED"); COMBAT=true; ok(not B:IsShown(),"hidden in a fight"); fire("BAG_UPDATE_DELAYED"); flush(); ok(has(500,1,"Disenchant").disabled,"greyed in a fight"); item("Disenchant").func(); COMBAT=false; fire("PLAYER_REGEN_ENABLED"); flush(); ok(not B:IsShown(),"doesn't come back")
-  -- pick lock, then open
-  KNOWN[1804]=true; reset(); has(400,2,"Pick lock").func(); ok(B:IsShown() and not item("Open"),"pick"); c1=secureClick(B); ok(c1[1]==1804 and c1.slot==2,"picks that box")
-  fire("BAG_UPDATE_DELAYED"); flush(); ok(B:IsShown(),"interrupted: still there"); BAGS[0][2].locked=nil; fire("UNIT_SPELLCAST_SUCCEEDED","player","g",1804); flush()
-  ok(not B:IsShown() and CC_OpenAllButton:IsShown() and CC_OpenAllButton.attrs.item=="0 2","then open it"); has(500,1,"Disenchant").func(); ok(not CC_OpenAllButton:IsShown(),"one button at a time")
+  reset(); has(500,1,"Disenchant"); fire("PLAYER_REGEN_DISABLED"); COMBAT=true; ok(not B:IsShown() and not B.over,"gone in a fight"); S.UI:CloseMenu(); fire("BAG_UPDATE_DELAYED"); flush(); ok(has(500,1,"Disenchant").disabled,"greyed in a fight"); ok(not B:IsShown(),"none in a fight"); item("Disenchant").func(); COMBAT=false; fire("PLAYER_REGEN_ENABLED"); flush(); ok(not B:IsShown(),"doesn't come back")
+  -- pick lock: the same way
+  KNOWN[1804]=true; reset(); ok(has(400,2,"Pick lock") and not item("Open") and B.over.text.text_=="Pick lock","pick"); c1=secureClick(B); ok(c1[1]==1804 and c1.slot==2 and not CC_OpenAllButton:IsShown(),"picks that box, nothing pops up"); BAGS[0][2].locked=nil
   BAGS[0][3]={itemID=400,stackCount=1,hasLoot=true,locked=true}; ok(has(400,2,"Open") and not item("Open all"),"locked twin not counted"); BAGS[0][2].locked=true; BAGS[0][3].locked=nil; has(400,3,"Open").func(); ok(CC_OpenAllButton.attrs.item=="0 3","open skips the locked one"); CC_OpenAllButton:Hide(); ALT=false; BAGS[0]=keep; BAGS[7]=nil; KNOWN={}; fire("BAG_UPDATE_DELAYED"); flush()
   for _,e in ipairs(ERR) do error("ERR "..e) end
   return n
@@ -142,7 +146,7 @@ return cc'''
 l=new(); g=l.globals(); cc=l.execute(CORE)
 for f in('UI.lua','ItemDB.lua'): load(l,CCD/f,'CommandCenter',cc)
 idb=cc.IDB; ui=cc.UI; ns=addon(l); assert l.eval('function(a,b) return rawequal(a,b) end')(ns.S,cc) and l.eval('rawequal')(cc.IDB,idb) and l.eval('rawequal')(cc.UI,ui)
-assert cc.revs.ItemMenu==6 and cc.revs.ItemDB==2 and g.ItemRightClickMenu is None and g.ItemRightClickMenuDB is None and g.SlashCmdList['ITEMRIGHTCLICKMENU'] is None and g['ItemRightClickMenu_MinimapButton'] is None
+assert cc.revs.ItemMenu==7 and cc.revs.ItemDB==2 and g.ItemRightClickMenu is None and g.ItemRightClickMenuDB is None and g.SlashCmdList['ITEMRIGHTCLICKMENU'] is None and g['ItemRightClickMenu_MinimapButton'] is None
 g.fire('ADDON_LOADED','ItemRightClickMenu'); g.fire('PLAYER_LOGIN'); print('inside CC',l.execute(SUITE)(cc,False),'checks'); cc.cmds.itemmenu()
 assert not any('ItemRightClickMenu_' in str(k) for k in g.keys())
 # 3 old CC with ItemMenu built in

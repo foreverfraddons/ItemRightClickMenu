@@ -8,7 +8,7 @@ An addon for **World of Warcraft: Forever**: Alt + right-click any item in your 
 - **Open all** the bags, clams and boxes of that kind, one per click.
 - **Preview**, **Link it in chat**, **Copy name** and **Wowhead link**.
 - **Where it comes from:** who drops it, sells it or gives it as a reward, with map pins (needs ForeverDB).
-- **Disenchant** for enchanters and **Pick lock** for rogues. You click once more to cast, and only that one item is touched.
+- **Disenchant** for enchanters and **Pick lock** for rogues. One click on the line casts it on that item.
 - **Mark as unwanted** and **Delete multiple:** a button lets you delete them one click at a time.
 
 ## Using it

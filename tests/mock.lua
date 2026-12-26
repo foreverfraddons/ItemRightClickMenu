@@ -19,10 +19,9 @@ function M:SetScript(e,fn) self.scripts[e]=fn end
 function M:GetScript(e) return self.scripts[e] end
 function M:HookScript(e,fn) local o=self.scripts[e]; self.scripts[e]=function(...) if o then o(...) end fn(...) end end
 function M:RegisterEvent(e) self.events[e]=true end
-function M:RegisterUnitEvent(e) self.events[e]=true end
 function M:UnregisterEvent(e) self.events[e]=nil end
 local function sec(f) if COMBAT and f.tmpl and f.tmpl:find("Secure") and not LOCKOK then ERR[#ERR+1]="protected call in combat "..tostring(f.name) end end
-function M:SetPoint() sec(self) end function M:ClearAllPoints() sec(self) end
+function M:SetPoint() sec(self) end function M:ClearAllPoints() sec(self) self.over=nil end function M:SetAllPoints(f) sec(self) self.over=f end function M:SetFrameStrata(x) self.strata=x end function M:SetFrameLevel(l) self.level=l end
 function M:Show() sec(self) local was=self.shown; self.shown=true; if not was and self.scripts.OnShow then self.scripts.OnShow(self) end end
 function M:Hide() sec(self) local was=self.shown; self.shown=false; if was and self.scripts.OnHide then self.scripts.OnHide(self) end end
 function M:SetShown(v) if v then self:Show() else self:Hide() end end
@@ -39,7 +38,7 @@ function M:GetSize() return self.w,self.h end
 function M:GetStringWidth() return 50 end function M:GetStringHeight() return 14 end
 function M:GetLeft() return 10 end function M:GetRight() return 500 end function M:GetTop() return 600 end function M:GetBottom() return 100 end
 function M:GetCenter() return 400,300 end function M:GetEffectiveScale() return 1 end function M:GetScale() return 1 end
-function M:GetFrameLevel() return 1 end function M:GetParent() return self.parent end function M:GetName() return self.name end
+function M:GetFrameLevel() return self.level or 1 end function M:GetParent() return self.parent end function M:GetName() return self.name end
 function M:GetNumPoints() return 1 end function M:GetPoint() return "CENTER",nil,"CENTER",0,0 end
 function M:GetFont() return "Fonts\\FRIZQT__.TTF",12,"" end
 function M:GetObjectType() return self.kind end function M:GetChildren() return unpack(self.kids) end function M:GetRegions() end
@@ -111,12 +110,15 @@ C_TooltipInfo={GetBagItem=function(b,s) local i=BAGS[b] and BAGS[b][s]; return i
 ItemLocation={CreateFromBagAndSlot=function(_,b,s) return {b,s} end}
 C_Item.GetItemGUID=function(l) return "G"..tostring(BAGS[l[1]][l[2]]) end
 -- a real click on a secure button: PreClick, then the game's own cast on target-bag/slot (once, on release)
-function secureClick(b,quick)
+function secureClick(b,quick,hold)
   if not quick then NOW=NOW+1 end
   local cast
   for _,down in ipairs({true,false}) do
+    if not down and hold then NOW=NOW+hold end
     if b.scripts.PreClick then b.scripts.PreClick(b,"LeftButton",down) end
     if not down and b.clicks:find("LeftButtonUp") and b.attrs.useOnKeyDown==false and b.attrs.type=="spell" then cast={b.attrs.spell,BAGS[b.attrs["target-bag"]][b.attrs["target-slot"]]}; cast.bag,cast.slot=b.attrs["target-bag"],b.attrs["target-slot"] end
+    if b.scripts.PostClick then b.scripts.PostClick(b,"LeftButton",down) end
+    if not b.shown then break end
   end
   return cast
 end
