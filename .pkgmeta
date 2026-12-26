@@ -1,0 +1,10 @@
+package-as: ItemRightClickMenu
+
+move-folders:
+  ItemRightClickMenu/ItemRightClickMenu: ItemRightClickMenu
+
+ignore:
+  - README.md
+  - LICENSE
+  - tests
+  - .github
