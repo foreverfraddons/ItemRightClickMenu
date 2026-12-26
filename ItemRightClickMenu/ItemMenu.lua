@@ -9,7 +9,7 @@
 local _, own = ...
 local S = own.S
 if not S then return end      -- a Command Center that still has ItemMenu built in: stay off
-if S.ModuleRev then S:ModuleRev("ItemMenu", 7) end
+if S.ModuleRev then S:ModuleRev("ItemMenu", 8) end
 local NAME = S.standalone and "ItemRightClickMenu" or "ItemMenu"
 local UI = S.UI
 
@@ -1061,6 +1061,31 @@ local function tryShow(link, bag, slot, isChat)
   local key = bag and slot and (itemKey(bag, slot) or false)
   C_Timer.After(0, function() showMenu(link, bag, slot, key) end)
 end
+-- Ctrl+Alt+Left-click also counts as the game's own Ctrl+click, which opens the dressing room
+-- just before our turn comes. Close it again in the same moment, so it is never seen - but only
+-- if this very click opened it: one you already had open stays.
+local PREVIEWS = { "DressUpFrame", "SideDressUpFrame" }
+local previewAt = {}          -- when each of them last opened
+local function watchPreviews()
+  for _, name in ipairs(PREVIEWS) do
+    local f = _G[name]
+    if f and f.HookScript and not previewAt[name] then
+      previewAt[name] = -1
+      f:HookScript("OnShow", function() previewAt[name] = GetTime() end)
+    end
+  end
+end
+watchPreviews()
+S:On("PLAYER_LOGIN", watchPreviews)
+local function closePreviewOf(at)
+  if combat() then return end          -- (the game doesn't let addons close its windows in a fight)
+  for _, name in ipairs(PREVIEWS) do
+    local f = _G[name]
+    if f and previewAt[name] == at and f:IsShown() then
+      if HideUIPanel then HideUIPanel(f) else f:Hide() end
+    end
+  end
+end
 -- modified clicks on items anywhere (bags, BiB, chat links...): the game calls this
 if type(HandleModifiedItemClick) == "function" then
   hooksecurefunc("HandleModifiedItemClick", function(link, itemLocation)
@@ -1069,6 +1094,7 @@ if type(HandleModifiedItemClick) == "function" then
     -- Ctrl+Alt+Left-click a bag item: add it to (or take it out of) the delete queue
     if bag and GetMouseButtonClicked and GetMouseButtonClicked() == "LeftButton"
        and IsControlKeyDown() and IsAltKeyDown() and not IsShiftKeyDown() then
+      closePreviewOf(GetTime())
       if GetTime() - lastShown < 0.15 then return end
       lastShown = GetTime()
       S.ItemMenuQueueDelete(bag, slot)

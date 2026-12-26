@@ -2,7 +2,7 @@
 ## Title: |cff4fd1c5Item|r|cffe0b04aRightClickMenu|r
 ## Notes: Alt + right-click any item in your bags or in chat for a menu: open all, preview, link, copy name, Wowhead, where it comes from, mark as unwanted, delete several, disenchant (enchanters), pick lock (rogues).
 ## Author: Fatedfr
-## Version: 1.2.0
+## Version: 1.2.1
 ## X-License: All Rights Reserved
 ## SavedVariables: ItemRightClickMenuDB
 ## OptionalDeps: CommandCenter

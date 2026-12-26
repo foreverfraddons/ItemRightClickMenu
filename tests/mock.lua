@@ -75,7 +75,9 @@ function flush() for _=1,10 do local t=TIMERS; TIMERS={}; if #t==0 then break en
 function fire(e,...) for i=1,#FRAMES do local f=FRAMES[i]; if f.events[e] and f.scripts.OnEvent then f.scripts.OnEvent(f,e,...) end end end
 function hooksecurefunc(a,b,c) local t,k,f; if type(a)=="table" then t,k,f=a,b,c else t,k,f=_G,a,b end
   local o=assert(t[k],"hook of missing "..tostring(k)); HOOKS[k]=(HOOKS[k] or 0)+1; t[k]=function(...) local r=o(...); f(...); return r end end
-function HandleModifiedItemClick() end function SetItemRef() end
+DressUpFrame=newFrame("Frame","DressUpFrame"); DressUpFrame.shown=false; SideDressUpFrame=newFrame("Frame","SideDressUpFrame"); SideDressUpFrame.shown=false
+function HideUIPanel(f) assert(not COMBAT,"panel in combat"); f:Hide() end
+function HandleModifiedItemClick(link) if CTRL and BTN=="LeftButton" then PREVIEWED=link; (SIDE and SideDressUpFrame or DressUpFrame):Show(); return true end end function SetItemRef() end
 ITEMS={ [100]={"Clam",1,"",""}, [200]={"Epic Sword",4,"INVTYPE_WEAPON"} , [300]={"Rag",0,""} }
 function LINK(id) return "|cffffffff|Hitem:"..id.."::::|h["..ITEMS[id][1].."]|h|r" end
 C_Item={GetItemInfo=function(x) local id=tonumber(x) or tonumber(tostring(x):match("item:(%d+)")); local i=ITEMS[id]; if i and i[1] then return i[1],LINK(id),i[2],10,5,"T","Sub",20,i[3],1234,77 end end}

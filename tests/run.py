@@ -49,7 +49,11 @@ return function(S, solo)
   menu=nil; click(100); ok(menu and not item("Delete") and not item("Mark as") and not item("Open all"),"chat menu")
   menu=nil; NOW=NOW+1; SetItemRef("item:100::",LINK(100),"RightButton"); flush(); ok(menu,"SetItemRef")
   -- delete queue: one per click
-  CTRL=true; click(300,0,3,"LeftButton"); click(300,0,4,"LeftButton"); CTRL=false
+  local D=DressUpFrame
+  CTRL=true; click(300,0,3,"LeftButton"); ok(PREVIEWED and not D:IsShown(),"no preview when queueing"); SIDE=true; click(300,0,4,"LeftButton"); SIDE=nil; ok(not SideDressUpFrame:IsShown(),"nor in the small one")
+  click(200,0,2,"LeftButton"); ok(not D:IsShown() and S.ItemMenuIsQueued(0,2),"weapon queued, no preview"); click(200,0,2,"LeftButton"); ok(not D:IsShown() and not S.ItemMenuIsQueued(0,2),"nor when taking it out")
+  ALT=false; click(200,0,2,"LeftButton"); ok(D:IsShown(),"plain Ctrl+click still previews"); ALT=true; click(200,0,2,"LeftButton"); ok(D:IsShown(),"one already open stays"); click(200,0,2,"LeftButton"); D:Hide()
+  COMBAT=true; click(200,0,2,"LeftButton"); ok(D:IsShown(),"left alone in a fight"); COMBAT=false; D:Hide(); CTRL=false
   ok(CC_UnwantedButton:IsShown() and S.ItemMenuIsQueued(0,3) and S.ItemMenuIsQueued(0,4),"queued")
   CC_UnwantedButton.scripts.OnClick(CC_UnwantedButton,"LeftButton"); flush(); ok(not BAGS[0][3] and BAGS[0][4],"one delete per click")
   CC_UnwantedButton.scripts.OnClick(CC_UnwantedButton,"RightButton"); flush(); ok(not S.ItemMenuIsQueued(0,4) and BAGS[0][4],"clear queue")
@@ -146,7 +150,7 @@ return cc'''
 l=new(); g=l.globals(); cc=l.execute(CORE)
 for f in('UI.lua','ItemDB.lua'): load(l,CCD/f,'CommandCenter',cc)
 idb=cc.IDB; ui=cc.UI; ns=addon(l); assert l.eval('function(a,b) return rawequal(a,b) end')(ns.S,cc) and l.eval('rawequal')(cc.IDB,idb) and l.eval('rawequal')(cc.UI,ui)
-assert cc.revs.ItemMenu==7 and cc.revs.ItemDB==2 and g.ItemRightClickMenu is None and g.ItemRightClickMenuDB is None and g.SlashCmdList['ITEMRIGHTCLICKMENU'] is None and g['ItemRightClickMenu_MinimapButton'] is None
+assert cc.revs.ItemMenu==8 and cc.revs.ItemDB==2 and g.ItemRightClickMenu is None and g.ItemRightClickMenuDB is None and g.SlashCmdList['ITEMRIGHTCLICKMENU'] is None and g['ItemRightClickMenu_MinimapButton'] is None
 g.fire('ADDON_LOADED','ItemRightClickMenu'); g.fire('PLAYER_LOGIN'); print('inside CC',l.execute(SUITE)(cc,False),'checks'); cc.cmds.itemmenu()
 assert not any('ItemRightClickMenu_' in str(k) for k in g.keys())
 # 3 old CC with ItemMenu built in
