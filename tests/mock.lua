@@ -1,4 +1,5 @@
 -- strict-ish WoW mock: unknown globals read as nil; frames accept known-method-style calls and record state
+local sec
 FRAMES, TIMERS, CHAT, ERR, HOOKS = {}, {}, {}, {}, {}
 NOW, COMBAT, ALT, CTRL, SHIFT, BTN = 100, false, false, false, false, nil
 local function noop() end
@@ -20,7 +21,7 @@ function M:GetScript(e) return self.scripts[e] end
 function M:HookScript(e,fn) local o=self.scripts[e]; self.scripts[e]=function(...) if o then o(...) end fn(...) end end
 function M:RegisterEvent(e) self.events[e]=true end
 function M:UnregisterEvent(e) self.events[e]=nil end
-local function sec(f) if COMBAT and f.tmpl and f.tmpl:find("Secure") and not LOCKOK then ERR[#ERR+1]="protected call in combat "..tostring(f.name) end end
+function sec(f) if COMBAT and f.tmpl and f.tmpl:find("Secure") and not LOCKOK then ERR[#ERR+1]="protected call in combat "..tostring(f.name) end end
 function M:SetPoint() sec(self) end function M:ClearAllPoints() sec(self) self.over=nil end function M:SetAllPoints(f) sec(self) self.over=f end function M:SetFrameStrata(x) self.strata=x end function M:SetFrameLevel(l) self.level=l end
 function M:Show() sec(self) local was=self.shown; self.shown=true; if not was and self.scripts.OnShow then self.scripts.OnShow(self) end end
 function M:Hide() sec(self) local was=self.shown; self.shown=false; if was and self.scripts.OnHide then self.scripts.OnHide(self) end end
@@ -44,6 +45,7 @@ function M:GetFont() return "Fonts\\FRIZQT__.TTF",12,"" end
 function M:GetObjectType() return self.kind end function M:GetChildren() return unpack(self.kids) end function M:GetRegions() end
 function M:GetVerticalScroll() return 0 end function M:GetVerticalScrollRange() return 0 end function M:GetMinMaxValues() return 0,1 end function M:GetValue() return 0 end
 function M:HasFocus() return false end function M:IsMouseOver() return false end function M:IsEnabled() return true end function M:GetAlpha() return 1 end
+function M:StartMoving() sec(self) self.mv=true end function M:StopMovingOrSizing() sec(self) self.mv=nil end
 function M:RegisterForClicks(...) self.clicks=table.concat({...}," ") end
 function M:SetAttribute(k,v) assert(not COMBAT,"secure in combat"); self.attrs[k]=v end
 function M:CreateTexture() return newFrame("Texture",nil,nil) end
@@ -118,10 +120,12 @@ function secureClick(b,quick,hold)
   for _,down in ipairs({true,false}) do
     if not down and hold then NOW=NOW+hold end
     if b.scripts.PreClick then b.scripts.PreClick(b,"LeftButton",down) end
-    if not down and b.clicks:find("LeftButtonUp") and b.attrs.useOnKeyDown==false and b.attrs.type=="spell" then cast={b.attrs.spell,BAGS[b.attrs["target-bag"]][b.attrs["target-slot"]]}; cast.bag,cast.slot=b.attrs["target-bag"],b.attrs["target-slot"] end
+    if not down and b.clicks:find("LeftButtonUp") and b.attrs.useOnKeyDown==false and b.attrs.type=="spell" and b.attrs["target-slot"] then cast={b.attrs.spell,BAGS[b.attrs["target-bag"]][b.attrs["target-slot"]]}; cast.bag,cast.slot=b.attrs["target-bag"],b.attrs["target-slot"] end
     if b.scripts.PostClick then b.scripts.PostClick(b,"LeftButton",down) end
     if not b.shown then break end
   end
   return cast
 end
 CLASSOF[600]={2,"INVTYPE_WEAPON"} CLASSOF[601]={2,"INVTYPE_WEAPON"} ITEMS[600]={"Worn Epic",4,"INVTYPE_WEAPON"} ITEMS[601]={"Legendary",5,"INVTYPE_WEAPON"}
+function rightClick(b) b.scripts.PreClick(b,"RightButton",false); assert(b.clicks:find("RightButtonUp")); assert(b.attrs.type==nil and b.attrs["target-slot"]==nil,"right click armed"); b.scripts.PostClick(b,"RightButton",false) end
+function UnitCastingInfo() return CASTING end

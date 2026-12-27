@@ -107,6 +107,40 @@ return function(S, solo)
   -- pick lock: the same way
   KNOWN[1804]=true; reset(); ok(has(400,2,"Pick lock") and not item("Open") and B.over.text.text_=="Pick lock","pick"); c1=secureClick(B); ok(c1[1]==1804 and c1.slot==2 and not CC_OpenAllButton:IsShown(),"picks that box, nothing pops up"); BAGS[0][2].locked=nil
   BAGS[0][3]={itemID=400,stackCount=1,hasLoot=true,locked=true}; ok(has(400,2,"Open") and not item("Open all"),"locked twin not counted"); BAGS[0][2].locked=true; BAGS[0][3].locked=nil; has(400,3,"Open").func(); ok(CC_OpenAllButton.attrs.item=="0 3","open skips the locked one"); CC_OpenAllButton:Hide(); ALT=false; BAGS[0]=keep; BAGS[7]=nil; KNOWN={}; fire("BAG_UPDATE_DELAYED"); flush()
+  -- disenchant queue
+  keep=BAGS[0]; KNOWN={[13262]=true}; ALT=true; CTRL=false
+  local A,B2,C3={itemID=500,stackCount=1},{itemID=500,stackCount=1},{itemID=200,stackCount=1}
+  local function set() BAGS[0]={A,B2,C3,{itemID=503,stackCount=1}} end set()
+  local function de(sl) CTRL=true; click(BAGS[0][sl].itemID,0,sl,"RightButton"); CTRL=false end
+  ok(has(500,1,"Disenchant multiple"),"menu line"); item("Disenchant multiple").func(); local Q=CC_DisenchantQueueButton
+  ok(Q:IsShown() and Q.tmpl:find("Secure") and Q.text.text_:find("Green Axe") and S.ItemMenuIsDisenchantQueued(0,1) and not S.ItemMenuIsDisenchantQueued(0,2),"queued, its twin is not")
+  ok(not secureClick(Q,true),"double-click on the line doesn't cast"); ok(has(500,1,"Take out of disenchant") and item("Disenchant") ,"take out line")
+  S.UI:CloseMenu(); menu=nil; de(2); de(3); ok(not menu and Q.text.text_:find("+2 more") and not CC_ItemSpellLine:IsShown(),"shortcut adds, no menu"); de(4); ok(not S.ItemMenuIsDisenchantQueued(0,4),"a white item isn't added")
+  local c=secureClick(Q); ok(c[2]==A and c[1]==13262,"first click: the first one"); c=secureClick(Q); ok(c[2]==A,"still there (interrupted): the same one")
+  BAGS[0][1]=nil; ok(not secureClick(Q),"between: nothing"); fire("LOOT_OPENED"); ok(not Q:IsShown(),"loot first"); fire("BAG_UPDATE_DELAYED"); flush(); ok(not Q:IsShown(),"still looting"); fire("LOOT_CLOSED"); flush(); ok(Q:IsShown() and Q.text.text_:find("+1 more"),"then the next")
+  BAGS[0]={C3,{itemID=500,stackCount=1},nil,B2}; ok(not secureClick(Q),"sorted, a twin in its slot: no cast"); flush(); ok(secureClick(Q)[2]==B2,"found again in its new slot")
+  -- a fight
+  fire("PLAYER_REGEN_DISABLED"); COMBAT=true; ok(not Q:IsShown(),"gone in a fight"); fire("BAG_UPDATE_DELAYED"); flush(); de(2); ok(not S.ItemMenuIsDisenchantQueued(0,2),"nothing added in a fight"); COMBAT=false; fire("PLAYER_REGEN_ENABLED"); flush(); ok(Q:IsShown(),"back after it")
+  -- with Open all
+  BAGS[0][3]={itemID=100,stackCount=1,hasLoot=true}; has(100,3,"Open").func(); ok(CC_OpenAllButton:IsShown() and not Q:IsShown(),"steps aside for Open all"); BAGS[0][3]=nil; fire("BAG_UPDATE_DELAYED"); flush(); ok(not CC_OpenAllButton:IsShown() and Q:IsShown(),"and comes back")
+  -- one queue or the other
+  S.ItemMenuQueueDelete(0,1,true); ok(S.ItemMenuIsQueued(0,1) and not S.ItemMenuIsDisenchantQueued(0,1),"to the delete queue"); de(1); ok(not S.ItemMenuIsQueued(0,1) and S.ItemMenuIsDisenchantQueued(0,1),"and back"); de(1); ok(not S.ItemMenuIsDisenchantQueued(0,1),"again takes it out")
+  rightClick(Q); flush(); ok(not Q:IsShown() and not S.ItemMenuIsDisenchantQueued(0,4),"right-click clears")
+  -- the item changed while the menu was open; busy item; not an enchanter; the keys open the menu
+  ok(has(200,1,"Disenchant multiple"),"line"); BAGS[0][1]={itemID=200,stackCount=1}; item("Disenchant multiple").func(); ok(not Q:IsShown(),"moved: not queued")
+  set(); de(1); de(3); Q:Hide(); local gi=C_Container.GetContainerItemInfo; C_Container.GetContainerItemInfo=function(b,s) local i=gi(b,s); if i and s==1 then i.isLocked=true end return i end; S.ItemMenuDisenchantSweep(); ok(secureClick(Q)[2]==C3,"a busy one waits"); C_Container.GetContainerItemInfo=gi
+  -- review 2026-12-26: a click during a cast, on an item that got busy since, a drag cut short, Open all closed by its x
+  S.ItemMenuDisenchantSweep(); CASTING="Disenchant"; ok(not secureClick(Q) and Q:IsShown(),"no second cast during one"); has(200,3,"Disenchant"); ok(not secureClick(CC_ItemSpellLine),"nor from the menu line"); CASTING=nil; S.UI:CloseMenu()
+  C_Container.GetContainerItemInfo=function(b,s) local i=gi(b,s); if i and s==1 then i.isLocked=true end return i end; ok(not secureClick(Q),"locked since: no cast"); flush(); ok(secureClick(Q)[2]==C3,"moves on"); C_Container.GetContainerItemInfo=gi; flush(); S.ItemMenuDisenchantSweep()
+  SHIFT=true; Q.scripts.OnDragStart(Q); SHIFT=false; ok(Q.mv,"dragging"); Q.scripts.PreClick(Q,"LeftButton",false); ok(not Q.attrs.type,"letting go isn't a click"); fire("PLAYER_REGEN_DISABLED"); COMBAT=true; ok(not Q.mv and not Q:IsShown() and S.ItemMenuCfg().disenchantAt,"a fight ends the drag"); Q.scripts.OnDragStop(Q); COMBAT=false; fire("PLAYER_REGEN_ENABLED"); flush(); ok(Q:IsShown() and secureClick(Q)[2]==A,"and it works after")
+  BAGS[0][4]={itemID=100,stackCount=1,hasLoot=true}; has(100,4,"Open").func(); CC_OpenAllButton:Hide(); local t=NOW; flush(); NOW=t; ok(Q:IsShown() and not secureClick(Q,true),"back after Open all: not under a fast click"); ok(secureClick(Q)[2]==A,"then it works")
+  S.ItemMenuSetUnwanted(500,true); S.ItemMenuSweep(true); ok(CC_UnwantedButton:IsShown() and CC_UnwantedButton.text.text_:find("Green Axe") and not CC_UnwantedButton.text.text_:find("more"),"unwanted: only the one that isn't queued"); S.ItemMenuSetUnwanted(500,false); S.ItemMenuSweep(true)
+  BTN="RightButton"; CTRL=true; NOW=NOW+1; local loc={IsBagAndSlot=function() return true end,GetBagAndSlot=function() return 0,2 end}; HandleModifiedItemClick(LINK(500),loc); HandleModifiedItemClick(LINK(500),loc); CTRL=false; ok(S.ItemMenuIsDisenchantQueued(0,2),"one click seen twice counts once"); rightClick(Q)
+  S.ItemMenuCfg().mod="altctrl"; menu=nil; de(1); ok(menu and item("Disenchant multiple") and not item("Ctrl+Alt+Right") and not Q:IsShown(),"Alt + Ctrl opens the menu when chosen"); S.UI:CloseMenu(); S.ItemMenuCfg().mod="alt"
+  KNOWN={}; ok(not has(500,1,"Disenchant"),"no lines"); menu=nil; de(1); ok(not menu and not Q:IsShown(),"not an enchanter")
+  -- without GUIDs: only the same slot counts
+  KNOWN={[13262]=true}; local gg=C_Item.GetItemGUID; C_Item.GetItemGUID=nil; set(); de(1); ok(S.ItemMenuIsDisenchantQueued(0,1) and not S.ItemMenuIsDisenchantQueued(0,2),"no GUID: twin not queued"); de(2); ok(Q.text.text_:find("+1 more"),"both"); BAGS[0]={nil,nil,A,nil}; ok(not secureClick(Q),"no GUID, moved: no cast"); flush(); ok(not Q:IsShown(),"dropped"); C_Item.GetItemGUID=gg
+  BAGS[0]=keep; KNOWN={}; ALT=false; S.UI:CloseMenu(); fire("BAG_UPDATE_DELAYED"); flush()
   for _,e in ipairs(ERR) do error("ERR "..e) end
   return n
 end'''
@@ -150,7 +184,7 @@ return cc'''
 l=new(); g=l.globals(); cc=l.execute(CORE)
 for f in('UI.lua','ItemDB.lua'): load(l,CCD/f,'CommandCenter',cc)
 idb=cc.IDB; ui=cc.UI; ns=addon(l); assert l.eval('function(a,b) return rawequal(a,b) end')(ns.S,cc) and l.eval('rawequal')(cc.IDB,idb) and l.eval('rawequal')(cc.UI,ui)
-assert cc.revs.ItemMenu==8 and cc.revs.ItemDB==2 and g.ItemRightClickMenu is None and g.ItemRightClickMenuDB is None and g.SlashCmdList['ITEMRIGHTCLICKMENU'] is None and g['ItemRightClickMenu_MinimapButton'] is None
+assert cc.revs.ItemMenu==9 and cc.revs.ItemDB==2 and g.ItemRightClickMenu is None and g.ItemRightClickMenuDB is None and g.SlashCmdList['ITEMRIGHTCLICKMENU'] is None and g['ItemRightClickMenu_MinimapButton'] is None
 g.fire('ADDON_LOADED','ItemRightClickMenu'); g.fire('PLAYER_LOGIN'); print('inside CC',l.execute(SUITE)(cc,False),'checks'); cc.cmds.itemmenu()
 assert not any('ItemRightClickMenu_' in str(k) for k in g.keys())
 # 3 old CC with ItemMenu built in

@@ -9,6 +9,7 @@ An addon for **World of Warcraft: Forever**: Alt + right-click any item in your 
 - **Preview**, **Link it in chat**, **Copy name** and **Wowhead link**.
 - **Where it comes from:** who drops it, sells it or gives it as a reward, with map pins (needs ForeverDB).
 - **Disenchant** for enchanters and **Pick lock** for rogues. One click on the line casts it on that item.
+- **Disenchant multiple:** queue items from the menu or with Ctrl + Alt + right-click, then each click on one button disenchants the next.
 - **Mark as unwanted** and **Delete multiple:** a button lets you delete them one click at a time.
 
 ## Using it

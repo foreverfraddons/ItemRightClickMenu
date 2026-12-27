@@ -9,7 +9,7 @@
 local _, own = ...
 local S = own.S
 if not S then return end      -- a Command Center that still has ItemMenu built in: stay off
-if S.ModuleRev then S:ModuleRev("ItemMenu", 8) end
+if S.ModuleRev then S:ModuleRev("ItemMenu", 9) end
 local NAME = S.standalone and "ItemRightClickMenu" or "ItemMenu"
 local UI = S.UI
 
@@ -125,6 +125,7 @@ end
 -- button (the game's own secure "use item" action, set to that bag slot): each click
 -- opens the next one, and the button moves on to the next stack after the loot closes.
 local openBtn, openID
+local deAddedAt = 0          -- the disenchant queue's button ignores clicks for a moment after this
 local function nextLootSlot(id)
   for _, sl in ipairs(slotsOf(id)) do
     if sl.loot and not boxLocked(sl.bag, sl.slot) then
@@ -174,6 +175,9 @@ local function getOpenBtn()
     GameTooltip:Show()
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  -- the disenchant queue's button steps aside meanwhile: a click meant for this one must never land on it
+  b:HookScript("OnShow", function() if S.ItemMenuDisenchantSweep then S.ItemMenuDisenchantSweep() end end)
+  b:HookScript("OnHide", function() deAddedAt = GetTime(); if S.ItemMenuDisenchantSweep then C_Timer.After(0, S.ItemMenuDisenchantSweep) end end)
   openBtn = b
   return b
 end
@@ -247,6 +251,12 @@ local function itemKey(bag, slot)
   end
   return i.hyperlink or i.itemID
 end
+-- a cast now would go wrong: one is already running, or the item is locked (being cast on, in a
+-- trade, a mail ...). It could leave the spell on your cursor, waiting for your next click on an item
+local function busy(bag, slot)
+  local i = slotInfo(bag, slot)
+  return (i and i.isLocked) or (UnitCastingInfo and UnitCastingInfo("player") ~= nil) or false
+end
 local lineBtn, lineJob          -- the secure button over the menu line, and what it casts on
 -- arm = true: a click casts on the picked item; false: a click does nothing at all
 local function setArmed(arm)
@@ -275,8 +285,10 @@ local function getLineBtn()
     -- (menu opened with the left button: the second half of a double-click must not cast.
     -- What counts is when the button went down, however long it was held)
     if down then self.early = lineJob and lineJob.left and GetTime() - lineJob.at < 0.4 or false end
-    self.fired = same and not self.early or false
+    local wait = same and busy(lineJob.bag, lineJob.slot)
+    self.fired = same and not self.early and not wait or false
     setArmed(self.fired)
+    if wait and not down then S:Print("You're still casting, or that item is busy - try again in a moment.") end
     if not same then
       if lineJob then S:Print("That item moved, so nothing was cast. Open its menu again.") end
       UI:CloseMenu(); dropLine()
@@ -350,6 +362,7 @@ function S.ItemMenuQueueDelete(bag, slot, on)
   local nm = i.hyperlink or ("item " .. i.itemID)
   if on and not k then
     if combat() then S:Print("Can't delete items in a fight - try again after.") return end
+    if S.ItemMenuIsDisenchantQueued(bag, slot) then S.ItemMenuQueueDisenchant(bag, slot, false) end     -- one or the other
     delQueue[#delQueue + 1] = { bag = bag, slot = slot, id = i.itemID, link = i.hyperlink }
     S:Print("Added " .. nm .. " to the delete queue (" .. #delQueue .. ") - click the red button to delete.")
   elseif not on and k then
@@ -394,7 +407,7 @@ local function unwantedInBags()
   for _, bag in ipairs(auto and bagList() or {}) do
     for slot = 1, numSlots(bag) do
       local i = slotInfo(bag, slot)
-      if i and i.itemID and c.unwanted[i.itemID] and not queued[bag .. ":" .. slot] then out[#out + 1] = { bag = bag, slot = slot, link = i.hyperlink, id = i.itemID, count = i.stackCount or 1, locked = i.isLocked } end
+      if i and i.itemID and c.unwanted[i.itemID] and not queued[bag .. ":" .. slot] and not S.ItemMenuIsDisenchantQueued(bag, slot) then out[#out + 1] = { bag = bag, slot = slot, link = i.hyperlink, id = i.itemID, count = i.stackCount or 1, locked = i.isLocked } end
     end
   end
   return out
@@ -484,6 +497,155 @@ end
 S:On("PLAYER_REGEN_DISABLED", function() if trashBtn then trashBtn:Hide() end end)
 S:On("BAG_UPDATE_DELAYED", function() C_Timer.After(0.2, S.ItemMenuSweep) end)
 S:On("PLAYER_REGEN_ENABLED", function() C_Timer.After(0.5, S.ItemMenuSweep) end)
+
+---------------------------------------------------------------------------
+-- Disenchant queue
+---------------------------------------------------------------------------
+-- The delete queue's twin ("Disenchant multiple" in the menu, or Ctrl+Alt+Right-click an item
+-- in your bags): queued items go on one button, and each click on it disenchants the next.
+-- An entry is one certain item (its GUID), followed when the bags get sorted.
+local deQueue = {}              -- { { key, id, link, bag, slot }, ... }
+local deBtn, deJob              -- the button, and the entry it casts on
+local looting = false
+-- where that item is now (nil = gone from the bags)
+local function deFind(q)
+  if itemKey(q.bag, q.slot) == q.key then return q.bag, q.slot end
+  if type(q.key) ~= "string" or q.key:find("|H", 1, true) then return nil end   -- (no GUIDs: only its own slot counts)
+  for _, bag in ipairs(bagList()) do
+    for slot = 1, numSlots(bag) do
+      if itemKey(bag, slot) == q.key then return bag, slot end
+    end
+  end
+end
+local function deIndex(key)
+  for k, q in ipairs(deQueue) do if key and q.key == key then return k end end
+end
+-- (without GUIDs two of the same item look alike, so the slot has to match too)
+local function deIndexAt(bag, slot)
+  local k = deIndex(itemKey(bag, slot))
+  if k and deQueue[k].bag == bag and deQueue[k].slot == slot then return k end
+  for n, q in ipairs(deQueue) do
+    local b, s = deFind(q)
+    if b == bag and s == slot then return n end
+  end
+end
+function S.ItemMenuIsDisenchantQueued(bag, slot) return #deQueue > 0 and deIndexAt(bag, slot) ~= nil end
+-- on: true = add, false = take out, nil = the other way round. key = the item the menu was opened on
+function S.ItemMenuQueueDisenchant(bag, slot, on, key)
+  local i = slotInfo(bag, slot)
+  local have = itemKey(bag, slot)
+  if not i or not have or (key and key ~= have) then S:Print("That item moved. Open its menu again.") return end
+  local k = deIndexAt(bag, slot)
+  if on == nil then on = not k end
+  local nm = i.hyperlink or ("item " .. i.itemID)
+  if on and not k then
+    if combat() then S:Print("Can't do that in a fight - try again after.") return end
+    if spellFor(bag, slot) ~= DISENCHANT then S:Print(nm .. " can't be disenchanted.") return end
+    if S.ItemMenuIsQueued(bag, slot) then S.ItemMenuQueueDelete(bag, slot, false) end      -- one or the other
+    if #deQueue == 0 then deAddedAt = GetTime() end
+    deQueue[#deQueue + 1] = { key = have, id = i.itemID, link = i.hyperlink, bag = bag, slot = slot }
+    S:Print("Added " .. nm .. " to the disenchant queue (" .. #deQueue .. ") - click the purple button to disenchant.")
+  elseif not on and k then
+    table.remove(deQueue, k)
+    S:Print("Took " .. nm .. " out of the disenchant queue.")
+  end
+  S.ItemMenuSweep()          -- (an unwanted item waiting to be disenchanted isn't offered for deleting)
+  S.ItemMenuDisenchantSweep()
+end
+-- arm = true: a click casts on deJob; false: a click does nothing at all
+local function deArm(arm)
+  deBtn:SetAttribute("type", arm and "spell" or nil)
+  deBtn:SetAttribute("spell", arm and DISENCHANT or nil)
+  deBtn:SetAttribute("target-bag", arm and deJob.bag or nil)
+  deBtn:SetAttribute("target-slot", arm and deJob.slot or nil)
+end
+local function deStopMoving()
+  if not deBtn.moving then return end
+  deBtn.moving = nil
+  deBtn:StopMovingOrSizing()
+  cfg().disenchantAt = { math.floor((deBtn:GetLeft() or 0) + 0.5), math.floor((deBtn:GetTop() or 0) + 0.5) }
+end
+local function deHide()
+  deJob = nil
+  if deBtn and not combat() then deStopMoving(); deArm(false); deBtn:Hide() end
+end
+local function getDeBtn()
+  if deBtn then return deBtn end
+  local b = CreateFrame("Button", "CC_DisenchantQueueButton", UIParent, "SecureActionButtonTemplate" .. (BackdropTemplateMixin and ", BackdropTemplate" or ""))
+  b:SetSize(250, 34); b:SetFrameStrata("HIGH")
+  local at = cfg().disenchantAt
+  if type(at) == "table" then b:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", at[1], at[2]) else b:SetPoint("TOP", 0, -220) end
+  UI:Skin(b, function(self, th) UI.Flat(self, th.bg, 0.95, { 0.65, 0.45, 1 }, 1, 1) end)
+  b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(26, 26); b.icon:SetPoint("LEFT", 4, 0); b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  b.text = UI:Text(b, "", "normal"); b.text:SetPoint("LEFT", b.icon, "RIGHT", 8, 0); b.text:SetPoint("RIGHT", -6, 0); b.text:SetWordWrap(false)
+  b:RegisterForClicks("LeftButtonUp", "LeftButtonDown", "RightButtonUp")
+  b:SetAttribute("useOnKeyDown", false)      -- cast when the button is let go, never on the press
+  b:SetMovable(true); b:SetClampedToScreen(true); b:RegisterForDrag("LeftButton")
+  b:SetScript("OnDragStart", function(self)
+    if not IsShiftKeyDown() or combat() then return end
+    self.moving, self.early = true, true         -- (letting go after a drag is not a click)
+    self:StartMoving()
+  end)
+  b:SetScript("OnDragStop", function() if not combat() then deStopMoving() end end)      -- (a fight or loot stops it in deHide)
+  -- last look before the game casts: is it still that very item?
+  b:SetScript("PreClick", function(self, button, down)
+    if combat() then return end
+    if button ~= "LeftButton" then deArm(false) return end
+    -- (a double-click on the menu line must not land here as well)
+    if down then self.early = GetTime() - deAddedAt < 0.4 end
+    local same = deJob and itemKey(deJob.bag, deJob.slot) == deJob.key
+    local wait = same and busy(deJob.bag, deJob.slot)
+    deArm(same and not self.early and not looting and not wait or false)
+    if not same or wait then C_Timer.After(0, S.ItemMenuDisenchantSweep) end
+  end)
+  b:SetScript("PostClick", function(self, button)
+    if button ~= "RightButton" then return end
+    wipe(deQueue); S:Print("Disenchant queue cleared."); S.ItemMenuDisenchantSweep()
+  end)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Disenchant queue", 0.75, 0.6, 1)
+    for _, q in ipairs(deQueue) do GameTooltip:AddLine(q.link or ("item " .. q.id), 1, 1, 1) end
+    GameTooltip:AddLine("Click: disenchant the one on the button (each click does the next).  Right-click: clear the queue.  Shift-drag: move.  Add more: Ctrl+Alt+Right-click items in your bags.", 0.6, 0.6, 0.6, true)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  b:SetScript("OnUpdate", function(self, el)
+    self.t = (self.t or 0) + el
+    self.icon:SetAlpha(0.65 + 0.35 * math.sin(self.t * 5))
+  end)
+  deBtn = b
+  return b
+end
+-- drop what is gone, and point the button at the next item
+function S.ItemMenuDisenchantSweep()
+  if combat() then return end
+  for k = #deQueue, 1, -1 do
+    local bag, slot = deFind(deQueue[k])
+    if bag then deQueue[k].bag, deQueue[k].slot = bag, slot else table.remove(deQueue, k) end
+  end
+  if #deQueue == 0 or looting or (openBtn and openBtn:IsShown()) then deHide() return end
+  -- the first one that isn't busy (in a trade, a mail ...)
+  local q = deQueue[1]
+  for _, e in ipairs(deQueue) do
+    local i = slotInfo(e.bag, e.slot)
+    if i and not i.isLocked then q = e break end
+  end
+  local b = getDeBtn()
+  deJob = q
+  deArm(true)
+  local _, _, _, _, icon = itemInfo(q.id)
+  b.icon:SetTexture(icon or (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(q.id)) or 134400)
+  b.text:SetText("|cffb48cffDisenchant queue:|r " .. ((q.link and q.link:match("%[(.-)%]")) or ("item " .. q.id)) .. (#deQueue > 1 and ("  |cff888888+" .. (#deQueue - 1) .. " more|r") or ""))
+  b:Show()
+end
+local function deLater(t) return function() if #deQueue > 0 then C_Timer.After(t, S.ItemMenuDisenchantSweep) end end end
+S:On("PLAYER_REGEN_DISABLED", deHide)              -- (fires just before the lockdown)
+S:On("PLAYER_REGEN_ENABLED", deLater(0.5))
+S:On("BAG_UPDATE_DELAYED", deLater(0.2))
+-- the loot of one first, then the next
+S:On("LOOT_OPENED", function() looting = true; if deJob then deHide() end end)
+S:On("LOOT_CLOSED", function() looting = false; if #deQueue > 0 then C_Timer.After(0.2, S.ItemMenuDisenchantSweep) end end)
 
 ---------------------------------------------------------------------------
 -- Where does it come from? (Command Center's own Forever database + your recordings, plus Questie's when installed)
@@ -1040,6 +1202,15 @@ local function showMenu(link, bag, slot, clickedKey)
       add({ text = "|cffff5555Delete multiple|r  |cff888888(Ctrl+Alt+Left-click)|r", disabled = combat(), func = function() askDelete(id, link, bag, slot) end })
     end
   end
+  if spellJob and spell == DISENCHANT then
+    if S.ItemMenuIsDisenchantQueued(bag, slot) then
+      add({ text = "Take out of disenchant queue", func = function() S.ItemMenuQueueDisenchant(bag, slot, false, key) end })
+    else
+      local short = not (cfg().mod == "altctrl" and buttonOK("RightButton"))       -- (those keys open the menu then)
+      add({ text = "|cffb48cffDisenchant multiple|r" .. (short and "  |cff888888(Ctrl+Alt+Right-click)|r" or ""), disabled = combat(),
+        func = function() S.ItemMenuQueueDisenchant(bag, slot, true, key) end })
+    end
+  end
   -- other tools add their own lines here (BiB: "Track in BiB's bank")
   for _, fn in ipairs(S.ItemMenuExtras or {}) do pcall(fn, add, id, link, bag, slot) end
   if spellJob and not combat() then menuWithSpell(items, spellLine, spellJob) else UI:Menu(nil, items) end
@@ -1100,6 +1271,16 @@ if type(HandleModifiedItemClick) == "function" then
       S.ItemMenuQueueDelete(bag, slot)
       return
     end
+    -- Ctrl+Alt+Right-click: the same for the disenchant queue (enchanters; not if those keys open the menu)
+    if bag and GetMouseButtonClicked and GetMouseButtonClicked() == "RightButton"
+       and IsControlKeyDown() and IsAltKeyDown() and not IsShiftKeyDown()
+       and not (cfg().mod == "altctrl" and buttonOK("RightButton")) and inMyBags(bag) and knows(DISENCHANT) then
+      closePreviewOf(GetTime())
+      if GetTime() - lastShown < 0.15 then return end
+      lastShown = GetTime()
+      S.ItemMenuQueueDisenchant(bag, slot)
+      return
+    end
     if not buttonOK(GetMouseButtonClicked and GetMouseButtonClicked()) then return end
     local c = cfg()
     if bag then
@@ -1141,7 +1322,7 @@ end
 -- Settings window
 ---------------------------------------------------------------------------
 local win
-local W, H = 480, 590
+local W, H = 480, 602
 function S:RefreshItemMenu()
   if not win or not win:IsShown() then return end
   local c = cfg()
@@ -1170,8 +1351,8 @@ local function build()
   win = UI:Window("CC_ItemMenu", NAME, W, H)
   win:SetFrameStrata("HIGH")
   local y = -40
-  local hint = UI:Text(win, "|cffaaaaaaClick an item in your bags or in chat (with the button and key below) for a menu: open all, preview, links, where it comes from, mark as unwanted, delete multiple. Ctrl+Alt+Left-click a bag item adds it to the delete queue.|r", "small")
-  hint:SetPoint("TOPLEFT", 16, y); hint:SetWidth(W - 32); hint:SetJustifyH("LEFT"); y = y - 36
+  local hint = UI:Text(win, "|cffaaaaaaClick an item in your bags or in chat (with the button and key below) for a menu: open all, preview, links, where it comes from, mark as unwanted, delete multiple. Ctrl+Alt+click a bag item: left adds it to the delete queue, right to the disenchant queue (enchanters).|r", "small")
+  hint:SetPoint("TOPLEFT", 16, y); hint:SetWidth(W - 32); hint:SetJustifyH("LEFT"); y = y - 48
   win.on = UI:Check(win, NAME .. " on", true, function(v) cfg().on = v end); win.on:SetPoint("TOPLEFT", 16, y); y = y - 30
   local bl = UI:Text(win, "Mouse button", "small"); bl:SetPoint("TOPLEFT", 18, y - 5)
   win.btn = UI:Dropdown(win, 250, BUTTONS, cfg().button, function(v) cfg().button = v end); win.btn:SetPoint("TOPLEFT", 170, y)
