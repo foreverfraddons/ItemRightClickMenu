@@ -9,9 +9,9 @@
 local _, own = ...
 local S = own.S
 if not S then return end      -- a Command Center that still has ItemMenu built in: stay off
-if S.ModuleRev then S:ModuleRev("ItemMenu", 9) end
+if S.ModuleRev then S:ModuleRev("ItemMenu", 10) end
 local NAME = S.standalone and "ItemRightClickMenu" or "ItemMenu"
-local UI = S.UI
+local UI = own.UI             -- Look.lua: Questicus' look, standalone and inside Command Center alike
 
 local function G() return S.db.global end
 local function combat() return InCombatLockdown and InCombatLockdown() end
@@ -22,7 +22,7 @@ local MODS = {
   { value = "altctrl", text = "Alt + Ctrl" }, { value = "altshift", text = "Alt + Shift" },
   { value = "ctrlshift", text = "Ctrl + Shift" }, { value = "none", text = "No key (right-click only; the item is still used)" },
 }
-local BUTTONS = { { value = "right", text = "Right-click" }, { value = "left", text = "Left-click" }, { value = "either", text = "Left or right click" } }
+local BUTTONS = { { value = "right", text = "Right-click" }, { value = "left", text = "Left-click" }, { value = "either", text = "Either button" } }
 -- Command Center is for WoW Forever only: links always go to Wowhead's Forever database
 local WOWHEAD = "https://www.wowhead.com/forever/item="
 
@@ -157,15 +157,13 @@ local function refreshOpen()
 end
 local function getOpenBtn()
   if openBtn then return openBtn end
-  local b = CreateFrame("Button", "CC_OpenAllButton", UIParent, "SecureActionButtonTemplate" .. (BackdropTemplateMixin and ", BackdropTemplate" or ""))
+  local b = CreateFrame("Button", "CC_OpenAllButton", UIParent, "SecureActionButtonTemplate")
   b:SetSize(260, 34); b:SetFrameStrata("HIGH"); b:SetClampedToScreen(true)
   b:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
-  UI:Skin(b, function(self, th) UI.Flat(self, th.bg, 0.95, { 0.3, 0.9, 0.4 }, 1, 1) end)
-  b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(26, 26); b.icon:SetPoint("LEFT", 4, 0); b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-  b.text = UI:Text(b, "", "normal"); b.text:SetPoint("LEFT", b.icon, "RIGHT", 8, 0); b.text:SetPoint("RIGHT", -24, 0); b.text:SetWordWrap(false)
+  UI:Pop(b, { 0.3, 0.9, 0.4 })
+  b.text:SetPoint("RIGHT", -24, 0)
   -- a plain close button on top (not part of the secure button's click)
-  local x = CreateFrame("Button", nil, b); x:SetSize(18, 18); x:SetPoint("RIGHT", -3, 0)
-  x.t = UI:Text(x, "|cffaaaaaax|r", "normal"); x.t:SetPoint("CENTER")
+  local x = UI:Cross(b, 18); x:SetPoint("RIGHT", -4, 0)
   x:SetScript("OnClick", function() if not combat() then b:Hide() end; openID = nil end)
   b:SetPoint("TOP", 0, -220)
   b:SetScript("OnEnter", function(self)
@@ -276,7 +274,7 @@ local function getLineBtn()
   b:SetFrameStrata("TOOLTIP")
   b:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
   b:SetAttribute("useOnKeyDown", false)      -- cast when the button is let go, never on the press
-  b.hl = b:CreateTexture(nil, "HIGHLIGHT"); b.hl:SetAllPoints()     -- the line lights up as the others do
+  UI.LK.Glow(b, 0.08, 4)                     -- the line lights up as the others do
   -- last look before the game casts: is it still the item you picked?
   b:SetScript("PreClick", function(self, _, down)
     self.fired = false
@@ -301,26 +299,20 @@ local function getLineBtn()
   lineBtn = b
   -- any other menu that opens reuses the same lines: the button must be gone by then
   hooksecurefunc(UI, "Menu", dropLine)
+  if S.UI and S.UI.Menu then hooksecurefunc(S.UI, "Menu", function() UI:CloseMenu() end) end      -- (Command Center's own menus too)
   return b
 end
 -- open the menu and lay the button over its line number n
 local function menuWithSpell(items, n, job)
   local b = getLineBtn()
   dropLine()
-  -- UI:Menu keeps its frame to itself, but hands it to UI:Animate as it opens
-  local animate, frame = UI.Animate, nil
-  UI.Animate = function(ui, f, ...) frame = frame or f; return animate(ui, f, ...) end
-  local ok, err = pcall(UI.Menu, UI, nil, items)
-  UI.Animate = animate
-  if not ok then error(err, 0) end
+  local frame = UI:Menu(nil, items)
   local line = frame and frame.buttons and frame.buttons[n]
   if not line or combat() then return end
   if not frame.itemMenuHooked then frame.itemMenuHooked = true; frame:HookScript("OnHide", dropLine) end
   lineJob = job
   b.early = true        -- until a press on the button itself says otherwise
   setArmed(true)
-  local gold = UI:Theme().gold
-  b.hl:SetColorTexture(gold[1], gold[2], gold[3], 0.14)
   b:ClearAllPoints(); b:SetAllPoints(line)
   b:SetFrameLevel(line:GetFrameLevel() + 5)
   b:Show()
@@ -438,13 +430,11 @@ local function deleteAllUnwanted()
 end
 local function getTrashBtn()
   if trashBtn then return trashBtn end
-  local b = CreateFrame("Button", "CC_UnwantedButton", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  local b = CreateFrame("Button", "CC_UnwantedButton", UIParent)
   b:SetSize(250, 34); b:SetFrameStrata("HIGH")
   local at = cfg().trashAt
   if type(at) == "table" then b:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", at[1], at[2]) else b:SetPoint("TOP", 0, -180) end
-  UI:Skin(b, function(self, th) UI.Flat(self, th.bg, 0.95, { 1, 0.3, 0.25 }, 1, 1) end)
-  b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(26, 26); b.icon:SetPoint("LEFT", 4, 0); b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-  b.text = UI:Text(b, "", "normal"); b.text:SetPoint("LEFT", b.icon, "RIGHT", 8, 0); b.text:SetPoint("RIGHT", -6, 0); b.text:SetWordWrap(false)
+  UI:Pop(b, { 1, 0.3, 0.25 })
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   b:SetMovable(true); b:SetClampedToScreen(true); b:RegisterForDrag("LeftButton")
   b:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then self:StartMoving() end end)
@@ -571,13 +561,11 @@ local function deHide()
 end
 local function getDeBtn()
   if deBtn then return deBtn end
-  local b = CreateFrame("Button", "CC_DisenchantQueueButton", UIParent, "SecureActionButtonTemplate" .. (BackdropTemplateMixin and ", BackdropTemplate" or ""))
+  local b = CreateFrame("Button", "CC_DisenchantQueueButton", UIParent, "SecureActionButtonTemplate")
   b:SetSize(250, 34); b:SetFrameStrata("HIGH")
   local at = cfg().disenchantAt
   if type(at) == "table" then b:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", at[1], at[2]) else b:SetPoint("TOP", 0, -220) end
-  UI:Skin(b, function(self, th) UI.Flat(self, th.bg, 0.95, { 0.65, 0.45, 1 }, 1, 1) end)
-  b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetSize(26, 26); b.icon:SetPoint("LEFT", 4, 0); b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-  b.text = UI:Text(b, "", "normal"); b.text:SetPoint("LEFT", b.icon, "RIGHT", 8, 0); b.text:SetPoint("RIGHT", -6, 0); b.text:SetWordWrap(false)
+  UI:Pop(b, { 0.65, 0.45, 1 })
   b:RegisterForClicks("LeftButtonUp", "LeftButtonDown", "RightButtonUp")
   b:SetAttribute("useOnKeyDown", false)      -- cast when the button is let go, never on the press
   b:SetMovable(true); b:SetClampedToScreen(true); b:RegisterForDrag("LeftButton")
@@ -858,20 +846,20 @@ local function dLine(i)
   local l = dLines[i]
   if l then return l end
   l = CreateFrame("Frame", nil, dpanel.child); l:SetSize(dpanel.child:GetWidth(), 18)
-  l.k = UI:Text(l, "", "small"); l.k:SetPoint("LEFT", 2, 0); l.k:SetWidth(110); l.k:SetJustifyH("LEFT")
-  l.v = UI:Text(l, "", "normal"); l.v:SetPoint("LEFT", 116, 0); l.v:SetPoint("RIGHT", -4, 0); l.v:SetJustifyH("LEFT"); l.v:SetWordWrap(true)
+  l.k = UI:Text(l, "", "label"); l.k:SetPoint("TOPLEFT", 2, -2); l.k:SetWidth(110); l.k:SetJustifyH("LEFT")
+  l.v = UI:Text(l, "", "normal"); l.v:SetPoint("TOPLEFT", 116, -2); l.v:SetPoint("RIGHT", -4, 0); l.v:SetJustifyH("LEFT"); l.v:SetWordWrap(true)
   dLines[i] = l
   return l
 end
 local function dLoc(i)
   local r = dLocs[i]
   if r then return r end
-  r = CreateFrame("Frame", nil, dpanel.child); r:SetSize(dpanel.child:GetWidth(), 26)
-  r.bg = r:CreateTexture(nil, "BACKGROUND"); r.bg:SetAllPoints(); r.bg:SetColorTexture(1, 1, 1, 0.05)
-  r.text = UI:Text(r, "", "normal"); r.text:SetPoint("LEFT", 6, 0); r.text:SetPoint("RIGHT", -120, 0); r.text:SetWordWrap(false)
+  r = CreateFrame("Frame", nil, dpanel.child); r:SetSize(dpanel.child:GetWidth(), 28)
+  UI.LK.Panel(r, "card")
+  r.text = UI:Text(r, "", "normal"); r.text:SetPoint("LEFT", 10, 0); r.text:SetPoint("RIGHT", -118, 0); r.text:SetWordWrap(false)
   r.pin = UI:Button(r, "Pin", 50, 20, function(self) local d = self:GetParent().loc; if d then S.ItemMenuPin(d.area, d.x, d.y, dpanel.title:GetText()) end end,
     "Put a pin on your map here (and the arrow on screen).")
-  r.pin:SetPoint("RIGHT", -60, 0)
+  r.pin:SetPoint("RIGHT", -58, 0)
   r.map = UI:Button(r, "Map", 50, 20, function(self) local d = self:GetParent().loc; if d then S.ItemMenuPin(d.area, d.x, d.y, dpanel.title:GetText()); S.ItemMenuShowMap(d.area) end end,
     "Pin it and open the map there.")
   r.map:SetPoint("RIGHT", -4, 0)
@@ -883,15 +871,15 @@ function S.ItemMenuShowDetail(row)
   if not dpanel then
     dpanel = UI:Window("CC_ItemSourceDetail", "Details", 420, 520)
     dpanel:SetFrameStrata("DIALOG")
-    dpanel.title = UI:Text(dpanel, "", "title"); dpanel.title:SetPoint("TOPLEFT", 18, -42); dpanel.title:SetPoint("RIGHT", -16, 0); dpanel.title:SetWordWrap(false)
-    dpanel.kind = UI:Text(dpanel, "", "small"); dpanel.kind:SetPoint("TOPLEFT", dpanel.title, "BOTTOMLEFT", 0, -4)
-    dpanel.sf, dpanel.child = UI:Scroll(dpanel, 400, 370)
-    dpanel.sf:SetPoint("TOPLEFT", 10, -84)
+    dpanel.title = UI:Text(dpanel, "", "title"); dpanel.title:SetPoint("TOPLEFT", 16, -36); dpanel.title:SetPoint("RIGHT", -16, 0); dpanel.title:SetWordWrap(false)
+    dpanel.kind = UI:Text(dpanel, "", "muted"); dpanel.kind:SetPoint("TOPLEFT", dpanel.title, "BOTTOMLEFT", 0, -4)
+    dpanel.sf, dpanel.child = UI:Scroll(dpanel, 382, 384)
+    dpanel.sf:SetPoint("TOPLEFT", 16, -82)
     dpanel.wh = UI:Button(dpanel, "Wowhead link", 120, 24, function()
-      if dpanel.row and UI.CopyBox then UI:CopyBox("Wowhead link - copy it (Ctrl+C) and open it in your browser", WH .. (WH_KIND[dpanel.row.kind] or "item=") .. tostring(dpanel.row.id)) end
+      if dpanel.row then UI:CopyBox("Wowhead link", WH .. (WH_KIND[dpanel.row.kind] or "item=") .. tostring(dpanel.row.id), "Ctrl+C to copy, then paste it in your browser") end
     end)
     dpanel.wh:SetPoint("BOTTOMLEFT", 16, 14)
-    dpanel.copy = UI:Button(dpanel, "Copy name", 96, 24, function() if dpanel.row and UI.CopyBox then UI:CopyBox("Copy it (Ctrl+C)", dpanel.row.name) end end)
+    dpanel.copy = UI:Button(dpanel, "Copy name", 96, 24, function() if dpanel.row then UI:CopyBox("Copy the name", dpanel.row.name) end end)
     dpanel.copy:SetPoint("LEFT", dpanel.wh, "RIGHT", 6, 0)
     dpanel.src = UI:Button(dpanel, "Where it comes from", 150, 24, function() if dpanel.row and dpanel.row.kind == "item" then S.ItemMenuShowSource(dpanel.row.id) end end)
     dpanel.src:SetPoint("LEFT", dpanel.copy, "RIGHT", 6, 0)
@@ -907,7 +895,7 @@ function S.ItemMenuShowDetail(row)
   local function Q(fn, k) return db and q1(db, fn, row.id, k) end
   local KINDS = { npc = "Creature - drops the item", skin = "Creature - skin it for the item", vendor = "Vendor - sells the item", object = "Object - the item is inside", quest = "Quest - gives the item", item = "Item - open it to find the item" }
   dpanel.title:SetText(row.name or "?")
-  dpanel.kind:SetText("|cffaaaaaa" .. (KINDS[row.kind] or "") .. "|r")
+  dpanel.kind:SetText(KINDS[row.kind] or "")
   dpanel.src:SetShown(row.kind == "item")
   local lines, spawns = {}, nil
   local function add(k, v) if v and v ~= "" then lines[#lines + 1] = { k, v } end end
@@ -1007,14 +995,14 @@ function S.ItemMenuShowDetail(row)
   for i, kv in ipairs(lines) do
     local l = dLine(i); l:SetWidth(w)
     l:ClearAllPoints(); l:SetPoint("TOPLEFT", 0, -y)
-    l.k:SetText("|cffffd100" .. kv[1] .. "|r"); l.v:SetText(kv[2])
+    l.k:SetText(kv[1]); l.v:SetText(kv[2])
     local h = math.max(18, (l.v:GetStringHeight() or 14) + 4); l:SetHeight(h)
     l:Show(); y = y + h + 2
   end
   local zones = spawnZones(spawns)
   if not dpanel.locHead then
-    dpanel.locHead = UI:Text(dpanel.child, "", "large")
-    dpanel.noLoc = UI:Text(dpanel.child, "", "small")
+    dpanel.locHead = UI:Text(dpanel.child, "", "group")
+    dpanel.noLoc = UI:Text(dpanel.child, "", "muted")
   end
   y = y + 10
   dpanel.locHead:ClearAllPoints(); dpanel.locHead:SetPoint("TOPLEFT", 2, -y); y = y + 24
@@ -1027,7 +1015,7 @@ function S.ItemMenuShowDetail(row)
     r.loc = z
     r.text:SetText(string.format("%s  |cffaaaaaa%.1f, %.1f|r%s%s", areaName(z.area) or ("zone " .. z.area), z.x, z.y,
       z.count > 1 and ("  |cff888888(" .. z.count .. " spots)|r") or "", z.here and "  |cff55ff55nearest to you|r" or ""))
-    r:Show(); y = y + 30
+    r:Show(); y = y + 32
   end
   dpanel.noLoc:ClearAllPoints(); dpanel.noLoc:SetPoint("TOPLEFT", 2, -y)
   dpanel.noLoc:SetText((row.kind ~= "item" and row.kind ~= "info") and #zones == 0 and ("|cff888888No map spots known yet (it may be inside a dungeon)" .. learns(" - they fill in as you play") .. ".|r") or "")
@@ -1042,13 +1030,13 @@ local function spRow(i)
   local r = spRows[i]
   if r then return r end
   r = CreateFrame("Button", nil, spanel.child)
-  r:SetSize(spanel.child:GetWidth(), 32)
-  r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-  r.name = UI:Text(r, "", "normal"); r.name:SetPoint("TOPLEFT", 26, -3); r.name:SetPoint("RIGHT", -60, 0); r.name:SetWordWrap(false)
-  r.sub = UI:Text(r, "", "small"); r.sub:SetPoint("BOTTOMLEFT", 26, 3); r.sub:SetPoint("RIGHT", -60, 0); r.sub:SetWordWrap(false); r.sub:SetTextColor(0.65, 0.65, 0.65)
-  r.copy = UI:Button(r, "Copy", 50, 20, function(self) local p = self:GetParent(); if p.data and UI.CopyBox then UI:CopyBox("Copy it (Ctrl+C)", p.data.copy or p.data.name) end end)
-  r.copy:SetPoint("RIGHT", -4, 0)
-  r.arrow = UI:Text(r, "|cff888888>|r", "large"); r.arrow:SetPoint("RIGHT", r.copy, "LEFT", -6, 0)
+  r:SetSize(spanel.child:GetWidth(), 36)
+  UI.LK.Panel(r, "card"); UI.LK.Glow(r, 0.06, 6, 1)
+  r.name = UI:Text(r, "", "normal"); r.name:SetPoint("TOPLEFT", 10, -5); r.name:SetPoint("RIGHT", -84, 0); r.name:SetWordWrap(false)
+  r.sub = UI:Text(r, "", "muted"); r.sub:SetPoint("BOTTOMLEFT", 10, 5); r.sub:SetPoint("RIGHT", -84, 0); r.sub:SetWordWrap(false)
+  r.copy = UI:Button(r, "Copy", 50, 20, function(self) local p = self:GetParent(); if p.data then UI:CopyBox("Copy the name", p.data.copy or p.data.name) end end)
+  r.copy:SetPoint("RIGHT", -8, 0)
+  r.arrow = UI:Text(r, ">", "label"); r.arrow:SetPoint("RIGHT", r.copy, "LEFT", -8, 0)
   r:SetScript("OnClick", function(self) if self.data and S.ItemMenuShowDetail then S.ItemMenuShowDetail(self.data) end end)
   UI:Tip(r, "Details", "Click for everything about it: where, levels, map pins, Wowhead.")
   spRows[i] = r
@@ -1058,9 +1046,8 @@ local function spHead(i)
   local h = spHeads[i]
   if h then return h end
   h = CreateFrame("Frame", nil, spanel.child); h:SetSize(spanel.child:GetWidth(), 26)
-  h.icon = h:CreateTexture(nil, "ARTWORK"); h.icon:SetSize(18, 18); h.icon:SetPoint("LEFT", 2, 0); h.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  h.text = UI:Text(h, "", "large"); h.text:SetPoint("LEFT", h.icon, "RIGHT", 6, 0)
-  h.line = h:CreateTexture(nil, "ARTWORK"); h.line:SetHeight(1); h.line:SetPoint("BOTTOMLEFT", 0, 1); h.line:SetPoint("BOTTOMRIGHT", 0, 1); h.line:SetColorTexture(1, 0.82, 0, 0.35)
+  h.icon = UI:Icon(h, 18); h.icon:SetPoint("LEFT", 1, 0)
+  h.text = UI:Text(h, "", "group"); h.text:SetPoint("LEFT", h.icon, "RIGHT", 8, 0)
   spHeads[i] = h
   return h
 end
@@ -1068,13 +1055,13 @@ local function showSource(id, link)
   if not spanel then
     spanel = UI:Window("CC_ItemSource", "Where it comes from", 460, 520)
     spanel:SetFrameStrata("DIALOG")
-    spanel.icon = spanel:CreateTexture(nil, "ARTWORK"); spanel.icon:SetSize(44, 44); spanel.icon:SetPoint("TOPLEFT", 18, -42)
+    spanel.icon = UI:Icon(spanel, 40); spanel.icon:SetPoint("TOPLEFT", 17, -37)
     spanel.name = UI:Text(spanel, "", "title"); spanel.name:SetPoint("TOPLEFT", spanel.icon, "TOPRIGHT", 10, -2); spanel.name:SetPoint("RIGHT", -16, 0); spanel.name:SetWordWrap(false)
-    spanel.info = UI:Text(spanel, "", "small"); spanel.info:SetPoint("TOPLEFT", spanel.name, "BOTTOMLEFT", 0, -6); spanel.info:SetPoint("RIGHT", -16, 0)
-    spanel.sf, spanel.child = UI:Scroll(spanel, 440, 350)
-    spanel.sf:SetPoint("TOPLEFT", 10, -100)
+    spanel.info = UI:Text(spanel, "", "muted"); spanel.info:SetPoint("TOPLEFT", spanel.name, "BOTTOMLEFT", 0, -6); spanel.info:SetPoint("RIGHT", -16, 0)
+    spanel.sf, spanel.child = UI:Scroll(spanel, 422, 376)
+    spanel.sf:SetPoint("TOPLEFT", 16, -90)
     spanel.empty = UI:Text(spanel, "", "normal", "CENTER"); spanel.empty:SetPoint("TOP", 0, -180); spanel.empty:SetWidth(400)
-    spanel.wh = UI:Button(spanel, "Wowhead link", 120, 24, function() if spanel.id and UI.CopyBox then UI:CopyBox("Wowhead link - copy it (Ctrl+C) and open it in your browser", wowheadURL(spanel.id)) end end)
+    spanel.wh = UI:Button(spanel, "Wowhead link", 120, 24, function() if spanel.id then UI:CopyBox("Wowhead link", wowheadURL(spanel.id), "Ctrl+C to copy, then paste it in your browser") end end)
     spanel.wh:SetPoint("BOTTOMLEFT", 16, 14)
     spanel.chat = UI:Button(spanel, "Link it in chat", 120, 24, function() if spanel.link then S.ItemMenuChatLink(spanel.link) end end)
     spanel.chat:SetPoint("LEFT", spanel.wh, "RIGHT", 6, 0)
@@ -1093,7 +1080,7 @@ local function showSource(id, link)
   end
   if price and price > 0 then info[#info + 1] = "sells for " .. (GetCoinTextureString and GetCoinTextureString(price) or price) end
   local have = totalCount(id); if have > 0 then info[#info + 1] = "you have " .. have end
-  spanel.info:SetText("|cffaaaaaa" .. table.concat(info, "  -  ") .. "|r")
+  spanel.info:SetText(table.concat(info, "  -  "))
   local data, hasDB = sourceData(id)
   for _, r in ipairs(spRows) do r:Hide() end
   for _, h in ipairs(spHeads) do h:Hide() end
@@ -1112,7 +1099,7 @@ local function showSource(id, link)
       r:ClearAllPoints(); r:SetPoint("TOPLEFT", 0, -y)
       r.data = row
       r.name:SetText(row.name or "?"); r.sub:SetText(row.sub or "")
-      r:Show(); y = y + 34
+      r:Show(); y = y + 40
     end
     y = y + 8
   end
@@ -1184,9 +1171,9 @@ local function showMenu(link, bag, slot, clickedKey)
   add({ text = "Link it in chat", func = function() S.ItemMenuChatLink(link) end })
   add({ text = "Copy name", func = function()
     local nm = (link and link:match("%[(.-)%]")) or name or ("item " .. id)
-    if UI.CopyBox then UI:CopyBox("Item name - copy it (Ctrl+C)", nm) end
+    UI:CopyBox("Copy the name", nm)
   end })
-  add({ text = "Wowhead link", func = function() if UI.CopyBox then UI:CopyBox("Wowhead link - copy it (Ctrl+C) and open it in your browser", wowheadURL(id)) end end })
+  add({ text = "Wowhead link", func = function() UI:CopyBox("Wowhead link", wowheadURL(id), "Ctrl+C to copy, then paste it in your browser") end })
   add({ text = "Where it comes from...", func = function() C_Timer.After(0, function() showSource(id, link) end) end })
   if not inBags then
     -- (chat links: no unwanted / delete - those are for your bags)
@@ -1322,76 +1309,129 @@ end
 -- Settings window
 ---------------------------------------------------------------------------
 local win
-local W, H = 480, 602
+local W = 480
+local function dbLine()
+  local meta = S.IDB and S.IDB.Meta and S.IDB.Meta()
+  local build = meta and meta.build ~= "empty" and tostring(meta.build or "?")
+  if win.rec then
+    local st = S.CollectStats and S.CollectStats() or {}
+    return string.format("Recorded: %d loot sources, %d vendors, %d quests, %d creatures, %d items. Database: %s",
+      st.loot or 0, st.vendors or 0, st.quests or 0, st.npcs or 0, st.items or 0, build or "not installed yet")
+  end
+  return build and ("\"Where it comes from\" uses ForeverDB, build " .. build .. ".")
+    or "\"Where it comes from\" needs the free ForeverDB addon - it isn't installed."
+end
+-- who decides how round the corners are
+local function showRound()
+  local _, who = UI.LK.Roundness()
+  win.round.Refresh()
+  win.round.slider:EnableMouse(who ~= "collective"); win.round:SetAlpha(who == "collective" and 0.5 or 1)
+  win.roundReset:SetShown(who == "own")
+  win.roundWho:SetShown(who ~= "own")
+  win.roundWho:SetText(who == "collective" and "set in CollectiveUI" or UI.LK.FromQuesticus() and "the same as Questicus" or "standard")
+end
 function S:RefreshItemMenu()
   if not win or not win:IsShown() then return end
   local c = cfg()
   win.on:SetChecked(c.on ~= false)
-  win.mod:SetValue(c.mod); win.mod.value = c.mod
-  win.btn:SetValue(c.button or "right"); win.btn.value = c.button or "right"
+  win.btn.Refresh()
+  win.mod:SetValue(c.mod)
   win.chatMod:SetChecked(c.chatMod and true or false)
   win.auto:SetChecked(c.autoDelete ~= false); win.tell:SetChecked(c.tellDelete ~= false)
-  if win.rec and S.CollectEnabled then
-    win.rec:SetChecked(S.CollectEnabled())
-    local st = S.CollectStats and S.CollectStats() or {}
-    local meta = S.IDB and S.IDB.Meta and S.IDB.Meta()
-    win.recInfo:SetText(string.format("|cffaaaaaaRecorded: %d loot sources, %d vendors, %d quests, %d creatures, %d items.  Database: %s|r",
-      st.loot or 0, st.vendors or 0, st.quests or 0, st.npcs or 0, st.items or 0, (meta and meta.build ~= "empty" and meta.build) or "not installed yet"))
-  elseif win.recInfo then
-    local meta = S.IDB and S.IDB.Meta and S.IDB.Meta()
-    win.recInfo:SetText("|cffaaaaaa" .. ((meta and meta.build ~= "empty") and ("\"Where it comes from\" uses ForeverDB, build " .. tostring(meta.build or "?") .. ".")
-      or "\"Where it comes from\" needs the free ForeverDB addon - it isn't installed.") .. "|r")
-  end
+  if win.rec then win.rec:SetChecked(S.CollectEnabled and S.CollectEnabled()) end
+  win.recInfo:SetText(dbLine())
+  showRound()
   local rows = {}
   for id in pairs(c.unwanted) do rows[#rows + 1] = { id = id } end
   table.sort(rows, function(a, b) return (itemInfo(a.id) or "") < (itemInfo(b.id) or "") end)
+  -- (the picked one stays picked: the rows are made anew)
+  local was = win.tbl.selected
+  win.tbl.selected = nil
+  for _, r in ipairs(rows) do if was and r.id == was.id then win.tbl.selected = r end end
   win.tbl:SetData(rows)
+  win.Fit()
 end
+-- one page as in Questicus' options: a gold line heads each group, its settings under it, a little in
 local function build()
-  win = UI:Window("CC_ItemMenu", NAME, W, H)
+  win = UI:Window("CC_ItemMenu", NAME, W, 560)
   win:SetFrameStrata("HIGH")
-  local y = -40
-  local hint = UI:Text(win, "|cffaaaaaaClick an item in your bags or in chat (with the button and key below) for a menu: open all, preview, links, where it comes from, mark as unwanted, delete multiple. Ctrl+Alt+click a bag item: left adds it to the delete queue, right to the disenchant queue (enchanters).|r", "small")
-  hint:SetPoint("TOPLEFT", 16, y); hint:SetWidth(W - 32); hint:SetJustifyH("LEFT"); y = y - 48
-  win.on = UI:Check(win, NAME .. " on", true, function(v) cfg().on = v end); win.on:SetPoint("TOPLEFT", 16, y); y = y - 30
-  local bl = UI:Text(win, "Mouse button", "small"); bl:SetPoint("TOPLEFT", 18, y - 5)
-  win.btn = UI:Dropdown(win, 250, BUTTONS, cfg().button, function(v) cfg().button = v end); win.btn:SetPoint("TOPLEFT", 170, y)
-  UI:Tip(bl, "Mouse button", "Left-click with a key can clash with the game's own: Shift + left links the item, Ctrl + left previews it.")
-  y = y - 30
-  local ml = UI:Text(win, "Hold this key", "small"); ml:SetPoint("TOPLEFT", 18, y - 5)
-  win.mod = UI:Dropdown(win, 250, MODS, cfg().mod, function(v) cfg().mod = v end); win.mod:SetPoint("TOPLEFT", 170, y); y = y - 30
-  win.chatMod = UI:Check(win, "Chat links need the key too", true, function(v) cfg().chatMod = v end,
+  local parts = {}
+  -- (gap: free space above it. Heights are measured when it opens: the font can be Questicus' own)
+  local function put(f, x, gap) parts[#parts + 1] = { f = f, x = x, gap = gap }; return f end
+  function win.Fit()
+    local y = -24
+    for _, p in ipairs(parts) do
+      y = y - p.gap
+      p.f:ClearAllPoints(); p.f:SetPoint("TOPLEFT", p.x, y)
+      y = y - math.ceil(p.f.GetStringHeight and p.f:GetStringHeight() or p.f:GetHeight() or 0)
+    end
+    win:SetHeight(16 - y)
+  end
+  local function note(text, x, gap)
+    local t = put(UI:Text(win, text, "muted"), x, gap)
+    t:SetWidth(W - x - 16); t:SetSpacing(3)
+    return t
+  end
+  local function group(text) return put(UI:Text(win, text, "group"), 16, 14) end
+  local function check(gap, ...) return put(UI:Check(win, ...), 24, gap) end
+  local function row(text, tip)
+    local f = put(CreateFrame("Frame", nil, win), 24, 6)
+    f:SetSize(W - 40, 24)
+    local l = UI:Text(f, text, "normal"); l:SetPoint("LEFT", 0, 0)
+    if tip then f:EnableMouse(true); UI:Tip(f, text, tip) end
+    return f
+  end
+
+  note("Click an item in your bags, or an item link in chat, with the button and key below to open its menu.", 16, 12)
+  note("Ctrl + Alt + left-click a bag item: add it to the delete queue.\nCtrl + Alt + right-click: add it to the disenchant queue (enchanters).", 16, 5)
+
+  group("Opening the menu")
+  win.on = check(6, NAME .. " on", true, function(v) cfg().on = v end)
+  local r = row("Mouse button", "Left-click with a key can clash with the game's own: Shift + left links the item, Ctrl + left previews it.")
+  win.btn = UI.LK.Segments(r, 316, BUTTONS, function() return cfg().button end, function(v) cfg().button = v end)
+  win.btn:SetPoint("RIGHT", 0, 0)
+  r = row("Hold this key")
+  win.mod = UI:Dropdown(r, 316, MODS, cfg().mod, function(v) cfg().mod = v end); win.mod:SetPoint("RIGHT", 0, 0)
+  win.chatMod = check(7, "Chat links need the key too", true, function(v) cfg().chatMod = v end,
     "Off: a plain click (the mouse button above) on an item link in chat opens the menu.")
-  win.chatMod:SetPoint("TOPLEFT", 16, y); y = y - 30
-  y = y - 4
-  local h = UI:Header(win, "Unwanted items"); h:SetPoint("TOPLEFT", 16, y); y = y - 26
-  win.auto = UI:Check(win, "Offer to delete them (a button pops up) when they land in my bags", true, function(v) cfg().autoDelete = v; if v then S.ItemMenuSweep() end end)
-  win.auto:SetPoint("TOPLEFT", 16, y); y = y - 24
-  win.tell = UI:Check(win, "Tell me in chat when something is deleted", true, function(v) cfg().tellDelete = v end)
-  win.tell:SetPoint("TOPLEFT", 16, y); y = y - 30
-  win.tbl = UI:Table(win, W - 32, 150, {
-    { title = "Item", w = 300, get = function(r)
+
+  group("Unwanted items")
+  win.auto = check(6, "Offer to delete them (a button pops up) when they land in my bags", true, function(v) cfg().autoDelete = v; if v then S.ItemMenuSweep() end end)
+  win.tell = check(3, "Tell me in chat when something is deleted", true, function(v) cfg().tellDelete = v end)
+  win.tbl = put(UI:List(win, W - 40, 5, {
+    { title = "Item", w = 340, sort = function(r) return itemInfo(r.id) or "" end, get = function(r)
         local name, _, q, _, icon = itemInfo(r.id)
         local hex = q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q] and ITEM_QUALITY_COLORS[q].hex or "|cffffffff"
         return "|T" .. (icon or 134400) .. ":16:16:0:0:64:64:5:59:5:59|t  " .. hex .. (name or ("item " .. r.id)) .. "|r"
       end },
-    { title = "In bags", w = 80, get = function(r) return tostring(totalCount(r.id)) end },
-  }, { selectable = true, emptyText = "Nothing marked. Right-click an item > Mark as unwanted." })
-  win.tbl:SetPoint("TOPLEFT", 16, y); y = y - 156
-  local rm = UI:Button(win, "Unmark selected", 130, 22, function()
+    { title = "In bags", w = 80, sort = function(r) return totalCount(r.id) end, get = function(r) return tostring(totalCount(r.id)) end },
+  }, "Nothing marked. Open an item's menu > Mark as unwanted."), 24, 8)
+  put(UI:Button(win, "Unmark selected", 130, 24, function()
     local s = win.tbl.selected
-    if s then S.ItemMenuSetUnwanted(s.id, false); win.tbl.selected = nil end
-  end)
-  rm:SetPoint("TOPLEFT", 16, y); y = y - 34
-  local h2 = UI:Header(win, "Forever database"); h2:SetPoint("TOPLEFT", 16, y); y = y - 26
+    if s then win.tbl.selected = nil; S.ItemMenuSetUnwanted(s.id, false) end
+  end), 24, 8)
+
+  group("Look")
+  r = row("Round corners", "0 is square, 12 the roundest. Counts for all windows, buttons and menus of this addon.")
+  win.round = UI.LK.Slider(r, 0, 12, 1, function() return (UI.LK.Roundness()) end, function(v)
+    if select(2, UI.LK.Roundness()) == "collective" then return end
+    cfg().round = v; UI.LK.Repaint(); showRound()
+  end, nil, 150)
+  win.round:SetPoint("LEFT", W - 40 - 316, 0)
+  win.roundReset = UI:Button(r, "Reset", 70, 22, function() cfg().round = nil; UI.LK.Repaint(); showRound() end)
+  win.roundReset:SetPoint("RIGHT", 0, 0)
+  win.roundWho = UI:Text(r, "", "muted", "RIGHT"); win.roundWho:SetPoint("RIGHT", 0, 0)
+
+  group("Forever database")
   if S.SetCollectEnabled then      -- Command Center's recorder
-  win.rec = UI:Check(win, "Record what I loot, buy and quest (fills in drop rates, vendors and map spots)", true,
-    function(v) if S.SetCollectEnabled then S.SetCollectEnabled(v) end end,
-    "Saved separately from your settings (no whispers or personal info) so it can be added to the shared Forever database.")
-  win.rec:SetPoint("TOPLEFT", 16, y); y = y - 24
+    win.rec = check(6, "Record what I loot, buy and quest (drop rates, vendors, map spots)", true, function(v) S.SetCollectEnabled(v) end,
+      "Fills in drop rates, vendors and map spots. Saved separately from your settings (no whispers or personal info) so it can be added to the shared Forever database.")
   end
-  win.recInfo = UI:Text(win, "", "small"); win.recInfo:SetPoint("TOPLEFT", 20, y); win.recInfo:SetWidth(W - 40); win.recInfo:SetJustifyH("LEFT")
+  win.recInfo = note("", 24, 6)
+  win.Fit()
   win:HookScript("OnShow", function() S:RefreshItemMenu() end)
+  -- (Questicus' look, corners or font changed meanwhile: measured again once everything is repainted)
+  UI.LK.OnLook(win, function() C_Timer.After(0, function() S:RefreshItemMenu() end) end)
 end
 function S:ShowItemMenu()
   if not win then build() end

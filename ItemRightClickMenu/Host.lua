@@ -97,7 +97,7 @@ S.ItemMenuExtras = {
 -- Saved settings: ItemRightClickMenuDB.global (same key as inside Command Center: itemMenu)
 ---------------------------------------------------------------------------
 S.defaults = {
-  font = "Friz Quadrata", fontSize = 12, scale = 1.0, theme = "horde", anim = "smooth", debug = false,
+  debug = false,
   minimap = { angle = 200, hide = false },
 }
 function S:InitDB()
@@ -151,22 +151,10 @@ SlashCmdList.ITEMRIGHTCLICKMENU = function(input)
   if cmd == "on" then setOn(true) return end
   if cmd == "off" then setOn(false) return end
   if cmd == "minimap" then toggleMinimap() return end
-  if cmd == "theme" then
-    local t = (rest or ""):lower()
-    if S.UI and type(S.UI.THEMES) == "table" and rawget(S.UI.THEMES, t) and t ~= "custom" then
-      S.db.global.theme = t
-      if S.UI.ApplyTheme then pcall(S.UI.ApplyTheme, S.UI) end
-      S:Print("Theme: " .. S.UI.THEMES[t].name .. ".")
-    else
-      S:Print("Themes: horde, classic, fel.")
-    end
-    return
-  end
   S:Print(howTo() .. " Commands:")
   print("  |cffffff00/itemmenu|r - settings: mouse button, key, unwanted items")
   print("  |cffffff00/itemmenu on|r / |cffffff00off|r - turn the menu on or off")
   print("  |cffffff00/itemmenu minimap|r - show / hide the minimap button")
-  print("  |cffffff00/itemmenu theme|r horde / classic / fel - window colours")
 end
 
 ---------------------------------------------------------------------------
@@ -209,7 +197,7 @@ local function makeMinimapButton()
   b:SetScript("OnClick", function(self, btn)
     if btn == "RightButton" then
       local on = S:ItemMenuIsOn()
-      S.UI:Menu(self, {
+      own.UI:Menu(self, {
         { text = "ItemRightClickMenu", title = true },
         { text = "Item menu on", checked = on, func = function() setOn(not on) end },
         { text = "Settings", func = function() S:ShowItemMenu() end },
@@ -240,7 +228,6 @@ end
 S:On("ADDON_LOADED", function(_, name)
   if name ~= ADDON then return end
   S:InitDB()
-  if S.UI and S.UI.ApplyTheme then pcall(S.UI.ApplyTheme, S.UI) end
   S:Fire("DB_READY")
 end)
 S:On("PLAYER_LOGIN", function()

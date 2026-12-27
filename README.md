@@ -18,7 +18,7 @@ An addon for **World of Warcraft: Forever**: Alt + right-click any item in your 
 
 ## Repository
 - `ItemRightClickMenu/` - the addon folder (install it as `Interface\AddOns\ItemRightClickMenu`).
-- `tests/` - `python3 tests/run.py`. `.pkgmeta` - packaging for CurseForge; `.github/workflows/` - checks on every push and a release workflow run by hand.
+- `tests/` - `python3 tests/run.py`, `python3 tests/look/t.py` (the look). `.pkgmeta` - packaging for CurseForge; `.github/workflows/` - checks on every push and a release workflow run by hand.
 
 ## Copyright
 Copyright (c) 2026 Fatedfr. All rights reserved. This is not open source: see [LICENSE](LICENSE).
